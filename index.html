@@ -1,0 +1,1405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BVI Sailing Itinerary Planner (May 15–22, 2027)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-mist: #f0f5f9;
+      --navy-deep: #0f2942;
+      --navy-mid: #1a3d5c;
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg-mist);
+      color: #0f172a;
+    }
+    .drag-over {
+      border-color: #0284c7 !important;
+      background-color: #e0f2fe !important;
+      transform: scale(1.01);
+    }
+    .dragging {
+      opacity: 0.45;
+    }
+    @keyframes hazardPulse {
+      0%, 100% { transform: scale(1); opacity: 0.95; }
+      50% { transform: scale(1.22); opacity: 0.65; }
+    }
+    .hazard-pulse {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: hazardPulse 2.2s ease-in-out infinite;
+    }
+    /* Custom scrollbar for chart/modal */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #e2e8f0; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Deep Navy Header -->
+  <header class="bg-[#0f2942] text-white shadow-lg border-b border-sky-900/60">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-xl shrink-0">
+          ⛵
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold tracking-tight leading-tight">
+            BVI Sailing Itinerary Planner
+          </h1>
+          <p class="text-xs sm:text-sm text-sky-200 font-medium">
+            May 15–22, 2027 &bull; Sat–Sat &bull; Hodge's Creek Base
+          </p>
+        </div>
+      </div>
+
+      <!-- Preset Buttons & Share -->
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-[11px] uppercase tracking-wider font-bold text-sky-300 mr-1 hidden sm:inline">Presets:</span>
+        <button onclick="applyPreset('splitParty')" id="btn-preset-splitParty"
+          class="preset-btn text-xs font-semibold px-3 py-2 rounded-lg bg-[#1a3d5c] hover:bg-sky-700 text-sky-100 border border-sky-700/60 transition cursor-pointer">
+          1. Split-Party + Cooper Finale
+        </button>
+        <button onclick="applyPreset('clockwise')" id="btn-preset-clockwise"
+          class="preset-btn text-xs font-semibold px-3 py-2 rounded-lg bg-[#1a3d5c] hover:bg-sky-700 text-sky-100 border border-sky-700/60 transition cursor-pointer">
+          2. Party Early → Classy Late
+        </button>
+        <button onclick="applyPreset('eastFirst')" id="btn-preset-eastFirst"
+          class="preset-btn text-xs font-semibold px-3 py-2 rounded-lg bg-[#1a3d5c] hover:bg-sky-700 text-sky-100 border border-sky-700/60 transition cursor-pointer">
+          3. East-First (Zero Upwind Bash)
+        </button>
+        <button onclick="openShareModal()"
+          class="text-xs font-bold px-3.5 py-2 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-[#0f2942] shadow-sm transition cursor-pointer flex items-center gap-1.5">
+          <span>🔗 Share / Export</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Wind & Boat Controls Bar -->
+  <section class="bg-white border-b border-slate-200 shadow-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center bg-slate-50 border border-slate-200/80 rounded-xl p-3">
+        <!-- Wind Direction -->
+        <div class="md:col-span-4 flex items-center gap-3">
+          <div class="shrink-0 w-24">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Wind Dir</div>
+            <div class="text-sm font-extrabold text-[#0f2942]" id="windDirLabel">105° ESE</div>
+          </div>
+          <input type="range" id="windDirSlider" min="0" max="359" step="5" value="105"
+            class="w-full accent-sky-600 cursor-pointer h-2 bg-slate-200 rounded-lg" />
+        </div>
+
+        <!-- Wind Speed -->
+        <div class="md:col-span-3 flex items-center gap-3">
+          <div class="shrink-0 w-20">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Wind</div>
+            <div class="text-sm font-extrabold text-[#0f2942]" id="windSpeedLabel">15 kts</div>
+          </div>
+          <input type="range" id="windSpeedSlider" min="5" max="30" step="1" value="15"
+            class="w-full accent-sky-600 cursor-pointer h-2 bg-slate-200 rounded-lg" />
+        </div>
+
+        <!-- Boat Speed -->
+        <div class="md:col-span-3 flex items-center gap-3">
+          <div class="shrink-0 w-20">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Boat Spd</div>
+            <div class="text-sm font-extrabold text-[#0f2942]" id="boatSpeedLabel">6.5 kts</div>
+          </div>
+          <input type="range" id="boatSpeedSlider" min="4.5" max="9.5" step="0.5" value="6.5"
+            class="w-full accent-sky-600 cursor-pointer h-2 bg-slate-200 rounded-lg" />
+        </div>
+
+        <!-- Show Reef Hazards Toggle -->
+        <div class="md:col-span-2 flex items-center md:justify-end">
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+            <input type="checkbox" id="hazardToggle" checked
+              class="w-4 h-4 accent-rose-600 rounded cursor-pointer" />
+            <span class="text-xs font-bold text-slate-700">Reef Hazards</span>
+          </label>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Two-Column Content -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 flex-1">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- LEFT COLUMN: Summary + Timeline + Bank -->
+      <div class="lg:col-span-7 space-y-5">
+
+        <!-- Trip Summary Bar -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-xs">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Distance</div>
+            <div class="text-lg font-extrabold text-[#0f2942] mt-0.5" id="statTotalNm">0.0 nm</div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-xs">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Sail Time</div>
+            <div class="text-lg font-extrabold text-[#0f2942] mt-0.5" id="statTotalTime">0h 0m</div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-xs">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Upwind Bashes</div>
+            <div class="text-lg font-extrabold text-rose-600 mt-0.5" id="statUpwindCount">0 legs</div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-xs" id="statFullMoonCard">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Full Moon (5/18)</div>
+            <div class="text-xs font-extrabold mt-1" id="statFullMoonText">Checking...</div>
+          </div>
+        </div>
+
+        <!-- 7-Night Interactive Itinerary Timeline -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-base font-extrabold text-[#0f2942]">7-Night Sailing Timeline</h2>
+              <p class="text-xs text-slate-500">Drag nights to reorder, drop anchorages from below, or tag daytime snorkel stops.</p>
+            </div>
+            <button onclick="clearAllNights()"
+              class="text-xs font-semibold px-2.5 py-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer">
+              Clear All
+            </button>
+          </div>
+
+          <div id="itineraryTimeline" class="space-y-3">
+            <!-- Rendered by JS -->
+          </div>
+
+          <!-- Return to Base Footer Card -->
+          <div id="returnLegCard" class="mt-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+
+        <!-- Available Anchorages Bank -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="text-base font-extrabold text-[#0f2942]">Available Anchorages</h2>
+              <p class="text-xs text-slate-500">Drag onto any night slot or click <strong>+</strong> to fill the next open night.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-sky-50 text-sky-800 border border-sky-200" id="bankCountBadge">0 available</span>
+              <button onclick="toggleCustomAnchorageForm()"
+                class="text-xs font-bold px-3 py-1.5 rounded-lg bg-[#0f2942] hover:bg-sky-800 text-white transition cursor-pointer">
+                + Custom Anchorage
+              </button>
+            </div>
+          </div>
+
+          <!-- Collapsible Custom Anchorage Form (Hidden by Default) -->
+          <div id="customAnchorageForm" class="hidden mb-4 p-3.5 rounded-xl bg-sky-50/70 border border-sky-200 space-y-2.5">
+            <div class="text-xs font-extrabold text-[#0f2942]">Add a Custom Overnight Anchorage</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input type="text" id="customAncName" placeholder="e.g. Salt Island, Scrub Island..."
+                class="text-xs px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-sky-500" />
+              <select id="customAncRegion"
+                class="text-xs px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-sky-500">
+                <option value="east">Virgin Gorda / North Sound</option>
+                <option value="south">Sir Francis Drake Channel</option>
+                <option value="north">Tortola North Shore / Guana</option>
+                <option value="jvd">Jost Van Dyke Area</option>
+                <option value="anegada">Anegada Area</option>
+              </select>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <select id="customAncVibe"
+                class="text-xs px-3 py-1.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-sky-500">
+                <option value="Chill">⛵ Chill</option>
+                <option value="Island">🌴 Island</option>
+                <option value="Classy">🥂 Classy</option>
+                <option value="Party">🎉 Party</option>
+              </select>
+              <div class="flex items-center gap-2">
+                <button onclick="toggleCustomAnchorageForm()"
+                  class="text-xs font-semibold px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-200 transition cursor-pointer">Cancel</button>
+                <button onclick="addCustomAnchorage()"
+                  class="text-xs font-bold px-3.5 py-1.5 rounded-lg bg-[#0f2942] hover:bg-sky-800 text-white transition cursor-pointer">Add to Bank</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="anchorageBank" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN: Sticky Interactive SVG Nautical Chart -->
+      <div class="lg:col-span-5 lg:sticky lg:top-5 space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div class="px-4 py-3 bg-[#0f2942] text-white flex items-center justify-between">
+            <div>
+              <h2 class="text-sm font-extrabold">BVI Nautical Route Chart</h2>
+              <p class="text-[11px] text-sky-200">Hover markers or red reef hazards for details</p>
+            </div>
+            <div class="flex items-center gap-2 text-[11px] font-semibold">
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Downwind</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Close</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>Upwind</span>
+            </div>
+          </div>
+
+          <!-- SVG Chart Container -->
+          <div class="relative bg-[#dff1fb]" id="chartWrapper">
+            <svg id="bviChart" viewBox="0 0 560 480" class="w-full h-auto block select-none">
+              <defs>
+                <marker id="arrow-green" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981" />
+                </marker>
+                <marker id="arrow-amber" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+                </marker>
+                <marker id="arrow-red" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444" />
+                </marker>
+              </defs>
+              <g id="chartGrid"></g>
+              <g id="chartIslands"></g>
+              <g id="chartRoutes"></g>
+              <g id="chartMarkers"></g>
+              <g id="chartHazards"></g>
+              <g id="chartWindRose"></g>
+            </svg>
+
+            <!-- Floating Interactive Chart Tooltip -->
+            <div id="chartTooltip"
+              class="hidden pointer-events-none absolute z-20 max-w-[230px] bg-[#0f2942]/95 text-white text-xs rounded-xl px-3 py-2 shadow-xl border border-sky-700/60">
+              <div class="font-bold text-sky-100" id="tooltipTitle"></div>
+              <div class="text-[11px] text-sky-200 mt-0.5 leading-snug" id="tooltipBody"></div>
+            </div>
+          </div>
+
+          <!-- Chart Legend Footer -->
+          <div class="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+            <span><strong>B</strong> = Hodge's Creek Base</span>
+            <span><strong>1–7</strong> = Overnight Stops</span>
+            <span class="text-rose-600 font-semibold"><strong>!</strong> = Reef / Nav Hazard</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Share / Export Modal (Hidden by Default) -->
+  <div id="shareModal" onclick="handleModalBackdrop(event)"
+    class="hidden fixed inset-0 z-50 bg-[#0f2942]/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden">
+      <div class="px-5 py-4 bg-[#0f2942] text-white flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold">Share or Export Itinerary</h3>
+          <p class="text-xs text-sky-200">Send your adjusted May 15–22 route to the crew.</p>
+        </div>
+        <button onclick="closeShareModal()"
+          class="w-8 h-8 rounded-lg hover:bg-sky-800 text-sky-200 hover:text-white flex items-center justify-center text-lg font-bold cursor-pointer">
+          &times;
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
+        <!-- 1. Shareable Link -->
+        <div class="p-3.5 rounded-xl bg-sky-50 border border-sky-200 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-[#0f2942]">1. Shareable Interactive Link</span>
+            <span class="text-[11px] text-sky-700 font-medium">Loads exact route &amp; wind</span>
+          </div>
+          <button onclick="copyShareLink()"
+            class="w-full py-2 px-3 rounded-lg bg-[#0f2942] hover:bg-sky-800 text-white text-xs font-bold transition cursor-pointer">
+            🔗 Copy Shareable Link (#plan=...)
+          </button>
+        </div>
+
+        <!-- 2. Formatted Text Itinerary -->
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-[#0f2942]">2. Plain-Text Group Summary</span>
+            <span class="text-[11px] text-slate-500 font-medium">WhatsApp, iMessage, Email</span>
+          </div>
+          <textarea id="shareTextPreview" rows="6" readonly
+            class="w-full text-[11px] font-mono p-2.5 rounded-lg bg-white border border-slate-200 text-slate-700 focus:outline-none"></textarea>
+          <button onclick="copyTextItinerary()"
+            class="w-full py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition cursor-pointer">
+            📋 Copy Formatted Text Itinerary
+          </button>
+        </div>
+
+        <!-- 3. Plan Code Copy / Import -->
+        <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2.5">
+          <div>
+            <div class="text-xs font-extrabold text-amber-950">3. Plan Code (Copy or Import)</div>
+            <div class="text-[11px] text-amber-800">Works offline if sharing a downloaded HTML file.</div>
+          </div>
+          <div class="flex gap-2">
+            <input type="text" id="sharePlanCode" readonly
+              class="flex-1 text-[11px] font-mono px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 text-slate-700 focus:outline-none" />
+            <button onclick="copyPlanCode()"
+              class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition cursor-pointer shrink-0">
+              Copy Code
+            </button>
+          </div>
+          <div class="pt-2 border-t border-amber-200/80 space-y-1.5">
+            <label class="text-[11px] font-bold text-amber-900 block">Import a crew member's Plan Code:</label>
+            <div class="flex gap-2">
+              <input type="text" id="importCodeInput" placeholder="Paste plan code here..."
+                class="flex-1 text-xs px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 focus:outline-none focus:border-sky-500" />
+              <button onclick="importPlanCode()"
+                class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer shrink-0">
+                Import
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast"
+    class="hidden fixed bottom-5 right-5 z-50 bg-[#0f2942] text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-xl border border-sky-700">
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. DATA: DAYS, ANCHORAGES, DAYTIME STOPS, HAZARDS & PRESETS
+    // =========================================================================
+    const BASE_ID = 'hodges-creek';
+    const STORAGE_KEY = 'bvi_planner_may2027_v2';
+
+    const DAYS = [
+      { nightNum: 1, dateLabel: 'Sat May 15', shortDate: 'Sat 5/15', special: false },
+      { nightNum: 2, dateLabel: 'Sun May 16', shortDate: 'Sun 5/16', special: false },
+      { nightNum: 3, dateLabel: 'Mon May 17', shortDate: 'Mon 5/17', special: false },
+      { nightNum: 4, dateLabel: 'Tue May 18', shortDate: 'Tue 5/18', special: true, specialLabel: 'Full Moon Party' },
+      { nightNum: 5, dateLabel: 'Wed May 19', shortDate: 'Wed 5/19', special: false },
+      { nightNum: 6, dateLabel: 'Thu May 20', shortDate: 'Thu 5/20', special: false },
+      { nightNum: 7, dateLabel: 'Fri May 21', shortDate: 'Fri 5/21', special: false }
+    ];
+
+    const ANCHORAGES = {
+      'hodges-creek': {
+        id: 'hodges-creek', name: "Hodge's Creek Marina", shortName: "Hodge's Creek",
+        subtitle: 'East End Base, Tortola', lat: 18.431, lon: -64.556, vibe: 'Base', isBase: true
+      },
+      'norman': {
+        id: 'norman', name: 'Norman Island (The Bight)', shortName: 'Norman Island',
+        subtitle: "Willy T's, Pirates Bight", lat: 18.318, lon: -64.618, vibe: 'Party'
+      },
+      'jvd-great-harbour': {
+        id: 'jvd-great-harbour', name: 'JVD Great Harbour', shortName: 'JVD Great Hbr',
+        subtitle: "Foxy's, easy hop to White Bay", lat: 18.441, lon: -64.748, vibe: 'Party'
+      },
+      'white-bay': {
+        id: 'white-bay', name: 'White Bay (JVD)', shortName: 'White Bay',
+        subtitle: 'Soggy Dollar (day/calm overnight)', lat: 18.442, lon: -64.758, vibe: 'Party'
+      },
+      'cane-garden-bay': {
+        id: 'cane-garden-bay', name: 'Cane Garden Bay', shortName: 'Cane Garden Bay',
+        subtitle: 'Tortola North Shore, Rum Distillery', lat: 18.426, lon: -64.659, vibe: 'Island'
+      },
+      'guana': {
+        id: 'guana', name: 'Guana Island (White Bay)', shortName: 'Guana Island',
+        subtitle: 'Monkey Point snorkeling, quiet', lat: 18.472, lon: -64.576, vibe: 'Chill'
+      },
+      'marina-cay': {
+        id: 'marina-cay', name: 'Marina Cay', shortName: 'Marina Cay',
+        subtitle: 'Protected balls, Anegada launchpad', lat: 18.462, lon: -64.525, vibe: 'Chill'
+      },
+      'trellis-bay': {
+        id: 'trellis-bay', name: 'Trellis Bay', shortName: 'Trellis Bay',
+        subtitle: 'Full Moon Party & fireballs', lat: 18.446, lon: -64.533, vibe: 'Full Moon'
+      },
+      'cooper': {
+        id: 'cooper', name: 'Cooper Island Beach Club', shortName: 'Cooper Island',
+        subtitle: 'Rum bar, microbrewery, classy finale', lat: 18.383, lon: -64.513, vibe: 'Classy'
+      },
+      'peter': {
+        id: 'peter', name: 'Peter Island (Great Harbour)', shortName: 'Peter Island',
+        subtitle: 'Calm, quiet, great snorkeling', lat: 18.356, lon: -64.578, vibe: 'Chill'
+      },
+      'spanish-town': {
+        id: 'spanish-town', name: 'Spanish Town / VGYH', shortName: 'Spanish Town',
+        subtitle: 'Virgin Gorda slips, CocoMaya', lat: 18.446, lon: -64.439, vibe: 'Classy'
+      },
+      'oil-nut-bay': {
+        id: 'oil-nut-bay', name: 'Oil Nut Bay', shortName: 'Oil Nut Bay',
+        subtitle: 'North Sound Marina Village & Nova', lat: 18.499, lon: -64.337, vibe: 'Classy'
+      },
+      'bitter-end': {
+        id: 'bitter-end', name: 'Bitter End Yacht Club', shortName: 'Bitter End',
+        subtitle: 'North Sound classic, watersports', lat: 18.500, lon: -64.357, vibe: 'Island'
+      },
+      'leverick-bay': {
+        id: 'leverick-bay', name: 'Leverick Bay', shortName: 'Leverick Bay',
+        subtitle: 'North Sound provisioning & fuel', lat: 18.492, lon: -64.384, vibe: 'Island'
+      },
+      'anegada': {
+        id: 'anegada', name: 'Anegada (Setting Point)', shortName: 'Anegada',
+        subtitle: 'Potters Lobster, reef tour, beaches', lat: 18.724, lon: -64.387, vibe: 'Island'
+      }
+    };
+
+    const DAY_STOPS = [
+      { id: 'prickly-pear', label: 'Prickly Pear Snorkeling', emoji: '🌵' },
+      { id: 'indians', label: 'The Indians', emoji: '🐠' },
+      { id: 'caves', label: 'The Caves', emoji: '🕳️' },
+      { id: 'fallen-jerusalem', label: 'Fallen Jerusalem', emoji: '🪨' },
+      { id: 'baths', label: 'The Baths', emoji: '🏝️' },
+      { id: 'kodiak-queen', label: 'Kodiak Queen Wreck', emoji: '🚢' },
+      { id: 'cocomaya', label: 'CocoMaya Dinner', emoji: '🍽️' },
+      { id: 'monkey-point', label: 'Monkey Point (Guana)', emoji: '🐢' },
+      { id: 'bubbly-pool', label: 'Bubbly Pool', emoji: '🫧' },
+      { id: 'sandy-cay', label: 'Sandy Cay', emoji: '🏖️' },
+      { id: 'sandy-spit', label: 'Sandy Spit', emoji: '🏝️' },
+      { id: 'soggy-dollar', label: 'Soggy Dollar / White Bay', emoji: '🍹' },
+      { id: 'anegada-reef', label: 'Anegada Reef Snorkel Tour', emoji: '🤿' },
+      { id: 'cow-wreck', label: 'Cow Wreck / Loblolly Beach', emoji: '🐮' },
+      { id: 'potters', label: 'Potters Lobster Dinner', emoji: '🦞' }
+    ];
+
+    const REEF_HAZARDS = [
+      {
+        id: 'brewers', name: 'Brewers Bay Reef & Cable', lat: 18.445, lon: -64.651,
+        desc: 'Headland reefs, mid-bay coral patch, and submerged power cable. Stay deep and well clear.'
+      },
+      {
+        id: 'camanoe', name: 'Little Camanoe / Beef Island Channel', lat: 18.454, lon: -64.544,
+        desc: 'Massive shallow reef dead center; buoys often missing. Use the channel between Little & Great Camanoe.'
+      },
+      {
+        id: 'vgyh', name: 'VGYH Dogleg & Ferries', lat: 18.449, lon: -64.443,
+        desc: 'S-curve reef cut with high-speed ferries. Hail VGYH on VHF 16/11 before entering.'
+      },
+      {
+        id: 'south-cut', name: 'North Sound South Cut', lat: 18.497, lon: -64.394,
+        desc: 'Redlined shallow shortcut between Virgin Gorda & Mosquito Island. Always use the marked north entrance.'
+      },
+      {
+        id: 'horseshoe', name: 'Anegada Horseshoe Reef', lat: 18.695, lon: -64.320,
+        desc: 'Uncharted coral heads surround Anegada. Approach strictly via the marked Setting Point channel.'
+      },
+      {
+        id: 'white-bay-cut', name: 'White Bay Reef Cut (JVD)', lat: 18.439, lon: -64.757,
+        desc: 'Narrow reef entrance and notorious for dragging in squalls. Most fleets restrict overnighting here.'
+      }
+    ];
+
+    const REGION_COORDS = {
+      east:    { lat: 18.485, lon: -64.375, label: 'Virgin Gorda / North Sound' },
+      south:   { lat: 18.368, lon: -64.545, label: 'Sir Francis Drake Channel' },
+      north:   { lat: 18.455, lon: -64.615, label: 'Tortola North Shore' },
+      jvd:     { lat: 18.445, lon: -64.742, label: 'Jost Van Dyke Area' },
+      anegada: { lat: 18.725, lon: -64.365, label: 'Anegada Area' }
+    };
+
+    const PRESETS = {
+      splitParty: [
+        { anchorageId: 'norman', dayStops: ['indians'] },
+        { anchorageId: 'spanish-town', dayStops: ['fallen-jerusalem', 'baths', 'cocomaya'] },
+        { anchorageId: 'anegada', dayStops: ['cow-wreck', 'potters'] },
+        { anchorageId: 'trellis-bay', dayStops: ['anegada-reef'] },
+        { anchorageId: 'cane-garden-bay', dayStops: ['monkey-point'] },
+        { anchorageId: 'jvd-great-harbour', dayStops: ['bubbly-pool', 'sandy-cay', 'soggy-dollar'] },
+        { anchorageId: 'cooper', dayStops: ['caves'] }
+      ],
+      clockwise: [
+        { anchorageId: 'norman', dayStops: ['indians'] },
+        { anchorageId: 'jvd-great-harbour', dayStops: ['caves', 'soggy-dollar'] },
+        { anchorageId: 'marina-cay', dayStops: ['bubbly-pool', 'monkey-point'] },
+        { anchorageId: 'trellis-bay', dayStops: ['sandy-cay'] },
+        { anchorageId: 'anegada', dayStops: ['cow-wreck', 'potters'] },
+        { anchorageId: 'spanish-town', dayStops: ['anegada-reef', 'prickly-pear', 'cocomaya'] },
+        { anchorageId: 'cooper', dayStops: ['baths', 'fallen-jerusalem'] }
+      ],
+      eastFirst: [
+        { anchorageId: 'cooper', dayStops: [] },
+        { anchorageId: 'spanish-town', dayStops: ['fallen-jerusalem', 'baths', 'cocomaya'] },
+        { anchorageId: 'anegada', dayStops: ['cow-wreck', 'potters'] },
+        { anchorageId: 'trellis-bay', dayStops: ['anegada-reef'] },
+        { anchorageId: 'jvd-great-harbour', dayStops: ['monkey-point', 'bubbly-pool', 'soggy-dollar'] },
+        { anchorageId: 'norman', dayStops: ['sandy-cay', 'indians'] },
+        { anchorageId: 'peter', dayStops: ['caves'] }
+      ]
+    };
+
+    const VIBE_STYLES = {
+      'Party':     'bg-rose-100 text-rose-800 border-rose-200',
+      'Island':    'bg-amber-100 text-amber-800 border-amber-200',
+      'Chill':     'bg-teal-100 text-teal-800 border-teal-200',
+      'Classy':    'bg-indigo-100 text-indigo-800 border-indigo-200',
+      'Full Moon': 'bg-purple-100 text-purple-800 border-purple-200'
+    };
+
+    // =========================================================================
+    // 2. STATE
+    // =========================================================================
+    let state = {
+      activePreset: 'splitParty',
+      windDir: 105,
+      windSpeed: 15,
+      boatSpeed: 6.5,
+      showHazards: true,
+      openStopPickerIdx: null,
+      customAnchorages: {},
+      slots: []
+    };
+
+    let dragPayload = null;
+
+    // =========================================================================
+    // 3. SAILING MATH (DISTANCE, BEARING, POINT OF SAIL)
+    // =========================================================================
+    function haversineNM(lat1, lon1, lat2, lon2) {
+      const R = 3440.065; // Earth radius in nautical miles
+      const toRad = d => d * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(a));
+    }
+
+    function calcBearing(lat1, lon1, lat2, lon2) {
+      const toRad = d => d * Math.PI / 180;
+      const toDeg = r => r * 180 / Math.PI;
+      const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+      const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+                Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+      return (toDeg(Math.atan2(y, x)) + 360) % 360;
+    }
+
+    function bearingToCompass(deg) {
+      const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+      return dirs[Math.round(((deg % 360) / 22.5)) % 16];
+    }
+
+    function evaluateLeg(fromAnc, toAnc) {
+      const straightNM = haversineNM(fromAnc.lat, fromAnc.lon, toAnc.lat, toAnc.lon);
+      // Add ~12% routing factor for island/channel bends
+      const nm = straightNM * 1.12;
+      const bearing = calcBearing(fromAnc.lat, fromAnc.lon, toAnc.lat, toAnc.lon);
+
+      // Angle off the wind (0 = dead into wind, 180 = dead downwind)
+      let diff = Math.abs(bearing - state.windDir) % 360;
+      if (diff > 180) diff = 360 - diff;
+
+      let condition, shortCond, colorKey, badgeClass, speedFactor;
+      if (diff < 52) {
+        condition = 'Upwind Bash';
+        shortCond = 'Upwind';
+        colorKey = 'red';
+        badgeClass = 'bg-rose-100 text-rose-700 border-rose-200';
+        speedFactor = 0.72; // slower tacking/motor-sailing into chop
+      } else if (diff < 82) {
+        condition = 'Close Reach';
+        shortCond = 'Close Reach';
+        colorKey = 'amber';
+        badgeClass = 'bg-amber-100 text-amber-800 border-amber-200';
+        speedFactor = 0.90;
+      } else if (diff < 135) {
+        condition = 'Beam Reach';
+        shortCond = 'Reach';
+        colorKey = 'green';
+        badgeClass = 'bg-emerald-100 text-emerald-800 border-emerald-200';
+        speedFactor = 1.05;
+      } else {
+        condition = 'Downwind Run';
+        shortCond = 'Downwind';
+        colorKey = 'green';
+        badgeClass = 'bg-emerald-100 text-emerald-800 border-emerald-200';
+        speedFactor = 1.0;
+      }
+
+      const effSpeed = Math.max(3.5, state.boatSpeed * speedFactor);
+      const hoursFloat = nm / effSpeed;
+      const hrs = Math.floor(hoursFloat);
+      const mins = Math.round((hoursFloat - hrs) * 60);
+      const timeStr = hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
+
+      return { fromAnc, toAnc, nm, bearing, diff, condition, shortCond, colorKey, badgeClass, hoursFloat, timeStr };
+    }
+
+    function computeAllLegs() {
+      const legs = [];
+      let prevAnc = ANCHORAGES[BASE_ID];
+      state.slots.forEach((slot, idx) => {
+        if (slot.anchorageId && ANCHORAGES[slot.anchorageId]) {
+          const toAnc = ANCHORAGES[slot.anchorageId];
+          legs.push({ slotIndex: idx, ...evaluateLeg(prevAnc, toAnc) });
+          prevAnc = toAnc;
+        }
+      });
+      // Return leg to Hodge's Creek on Sat May 22
+      if (prevAnc.id !== BASE_ID) {
+        legs.push({ slotIndex: 7, ...evaluateLeg(prevAnc, ANCHORAGES[BASE_ID]) });
+      }
+      return legs;
+    }
+
+    // =========================================================================
+    // 4. RENDERING
+    // =========================================================================
+    function renderAll() {
+      const legs = computeAllLegs();
+      renderControls();
+      renderSummary(legs);
+      renderTimeline(legs);
+      renderBank();
+      renderChart(legs);
+      saveToStorage();
+    }
+
+    function renderControls() {
+      document.getElementById('windDirLabel').textContent = `${state.windDir}° ${bearingToCompass(state.windDir)}`;
+      document.getElementById('windSpeedLabel').textContent = `${state.windSpeed} kts`;
+      document.getElementById('boatSpeedLabel').textContent = `${state.boatSpeed.toFixed(1)} kts`;
+      document.getElementById('hazardToggle').checked = state.showHazards;
+
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        const isActive = btn.id === `btn-preset-${state.activePreset}`;
+        btn.classList.toggle('bg-sky-600', isActive);
+        btn.classList.toggle('text-white', isActive);
+        btn.classList.toggle('border-sky-400', isActive);
+        btn.classList.toggle('bg-[#1a3d5c]', !isActive);
+      });
+    }
+
+    function renderSummary(legs) {
+      const totalNm = legs.reduce((sum, l) => sum + l.nm, 0);
+      const totalHrs = legs.reduce((sum, l) => sum + l.hoursFloat, 0);
+      const hrs = Math.floor(totalHrs);
+      const mins = Math.round((totalHrs - hrs) * 60);
+      const upwindCount = legs.filter(l => l.colorKey === 'red').length;
+
+      document.getElementById('statTotalNm').textContent = `${totalNm.toFixed(1)} nm`;
+      document.getElementById('statTotalTime').textContent = `${hrs}h ${mins}m`;
+      document.getElementById('statUpwindCount').textContent = `${upwindCount} ${upwindCount === 1 ? 'leg' : 'legs'}`;
+
+      // Check Night 4 (index 3 = Tue May 18) for Full Moon Party
+      const fmSlot = state.slots[3];
+      const fmText = document.getElementById('statFullMoonText');
+      const fmCard = document.getElementById('statFullMoonCard');
+      fmCard.classList.remove('bg-purple-50', 'border-purple-300', 'bg-amber-50', 'border-amber-300', 'bg-white', 'border-slate-200');
+
+      if (fmSlot && fmSlot.anchorageId === 'trellis-bay') {
+        fmCard.classList.add('bg-purple-50', 'border-purple-300');
+        fmText.className = 'text-xs font-extrabold mt-1 text-purple-800';
+        fmText.textContent = '🌕 Locked in Trellis Bay!';
+      } else if (fmSlot && (fmSlot.anchorageId === 'marina-cay' || fmSlot.anchorageId === 'guana')) {
+        fmCard.classList.add('bg-amber-50', 'border-amber-300');
+        fmText.className = 'text-xs font-extrabold mt-1 text-amber-800';
+        fmText.textContent = '🌕 Nearby (Dinghy/Hop)';
+      } else {
+        fmCard.classList.add('bg-white', 'border-slate-200');
+        fmText.className = 'text-xs font-extrabold mt-1 text-rose-600';
+        fmText.textContent = '⚠️ Not at Trellis Bay';
+      }
+    }
+
+    function renderTimeline(legs) {
+      const container = document.getElementById('itineraryTimeline');
+      container.innerHTML = DAYS.map((day, idx) => {
+        const slot = state.slots[idx];
+        const anc = slot.anchorageId ? ANCHORAGES[slot.anchorageId] : null;
+        const leg = legs.find(l => l.slotIndex === idx);
+        const isPickerOpen = state.openStopPickerIdx === idx;
+        const vibeClass = anc ? (VIBE_STYLES[anc.vibe] || 'bg-slate-100 text-slate-700 border-slate-200') : '';
+
+        return `
+          <div class="rounded-xl border transition-all ${day.special ? 'border-purple-300 bg-purple-50/30' : 'border-slate-200 bg-white'} p-3.5 shadow-2xs"
+            draggable="${anc ? 'true' : 'false'}"
+            ondragstart="handleSlotDragStart(event, ${idx})"
+            ondragover="handleDragOver(event)"
+            ondragleave="handleDragLeave(event)"
+            ondrop="handleSlotDrop(event, ${idx})"
+            ondragend="handleDragEnd(event)">
+
+            <!-- Top Row: Date + Anchorage + Actions -->
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-7 h-7 rounded-lg ${day.special ? 'bg-purple-600' : 'bg-[#0f2942]'} text-white text-xs font-extrabold flex items-center justify-center shrink-0">
+                  ${day.nightNum}
+                </div>
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-xs font-bold text-slate-500">${day.dateLabel}</span>
+                    ${day.special ? `<span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-purple-600 text-white">🌕 Full Moon Party</span>` : ''}
+                  </div>
+                  ${anc ? `
+                    <div class="flex flex-wrap items-center gap-2 mt-0.5">
+                      <span class="text-sm font-extrabold text-[#0f2942] truncate">${anc.name}</span>
+                      <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${vibeClass}">${anc.vibe}</span>
+                    </div>
+                  ` : `
+                    <div class="text-sm font-semibold text-slate-400 italic mt-0.5">Drop an anchorage here...</div>
+                  `}
+                </div>
+              </div>
+
+              <!-- Reorder & Clear Controls -->
+              <div class="flex items-center gap-1 shrink-0">
+                <button onclick="moveSlot(${idx}, -1)" ${idx === 0 ? 'disabled' : ''}
+                  class="w-7 h-7 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-30 text-xs font-bold cursor-pointer" title="Move Earlier">↑</button>
+                <button onclick="moveSlot(${idx}, 1)" ${idx === DAYS.length - 1 ? 'disabled' : ''}
+                  class="w-7 h-7 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-30 text-xs font-bold cursor-pointer" title="Move Later">↓</button>
+                ${anc ? `
+                  <button onclick="clearSlot(${idx})"
+                    class="w-7 h-7 rounded-lg border border-slate-200 text-slate-400 hover:text-rose-600 hover:bg-rose-50 text-xs font-bold cursor-pointer" title="Remove">✕</button>
+                ` : ''}
+              </div>
+            </div>
+
+            <!-- Leg Info Pill Row -->
+            ${leg ? `
+              <div class="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+                <span class="text-slate-500 font-medium">From <strong>${leg.fromAnc.shortName}</strong>:</span>
+                <span class="font-bold text-[#0f2942]">${leg.nm.toFixed(1)} nm</span>
+                <span class="text-slate-400">&bull;</span>
+                <span class="font-bold text-slate-700">~${leg.timeStr}</span>
+                <span class="font-bold px-2 py-0.5 rounded-full border ${leg.badgeClass}">
+                  ${leg.condition} (${Math.round(leg.bearing)}° ${bearingToCompass(leg.bearing)})
+                </span>
+              </div>
+            ` : ''}
+
+            <!-- Daytime Stops Section -->
+            ${anc ? `
+              <div class="mt-2.5 pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] font-semibold text-slate-400 mr-0.5">Day Stops:</span>
+                ${slot.dayStops.map(stopId => {
+                  const st = DAY_STOPS.find(d => d.id === stopId);
+                  const emoji = st ? st.emoji : '📍';
+                  const label = st ? st.label : stopId;
+                  const safeId = stopId.replace(/'/g, "\\'");
+                  return `
+                    <span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-sky-900 border border-sky-200">
+                      <span>${emoji} ${escapeHtml(label)}</span>
+                      <button onclick="toggleDayStop(${idx}, '${safeId}')" class="text-sky-400 hover:text-rose-600 ml-0.5 font-bold cursor-pointer">&times;</button>
+                    </span>
+                  `;
+                }).join('')}
+                <button onclick="toggleStopPicker(${idx})"
+                  class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-dashed border-sky-400 text-sky-700 hover:bg-sky-50 transition cursor-pointer">
+                  ${isPickerOpen ? 'Done' : '+ Add / Type Stop'}
+                </button>
+              </div>
+
+              ${isPickerOpen ? `
+                <div class="mt-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                  <form onsubmit="addCustomDayStop(event, ${idx})" class="flex gap-1.5">
+                    <input type="text" id="customStopInput-${idx}" placeholder="Type any custom stop (e.g. Saba Rock lunch) + Enter..."
+                      class="flex-1 text-xs px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 focus:outline-none focus:border-sky-500" />
+                    <button type="submit"
+                      class="text-xs font-bold px-3 py-1.5 rounded-lg bg-[#0f2942] hover:bg-sky-800 text-white transition cursor-pointer shrink-0">
+                      Add
+                    </button>
+                  </form>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${DAY_STOPS.map(st => {
+                      const active = slot.dayStops.includes(st.id);
+                      return `
+                        <button onclick="toggleDayStop(${idx}, '${st.id}')"
+                          class="text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition cursor-pointer ${
+                            active
+                              ? 'bg-[#0f2942] text-white border-[#0f2942]'
+                              : 'bg-white text-slate-700 border-slate-200 hover:border-sky-400'
+                          }">
+                          ${st.emoji} ${st.label}
+                        </button>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              ` : ''}
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+
+      // Return to Base Card
+      const retLeg = legs.find(l => l.slotIndex === 7);
+      const retCard = document.getElementById('returnLegCard');
+      if (retLeg) {
+        retCard.innerHTML = `
+          <div class="flex items-center gap-2.5">
+            <div class="w-7 h-7 rounded-lg bg-emerald-600 text-white text-xs font-extrabold flex items-center justify-center">B</div>
+            <div>
+              <div class="text-xs font-bold text-slate-500">Sat May 22 &bull; Return to Base</div>
+              <div class="text-sm font-extrabold text-[#0f2942]">Hodge's Creek Marina</div>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-[11px]">
+            <span class="font-bold text-[#0f2942]">${retLeg.nm.toFixed(1)} nm</span>
+            <span class="text-slate-400">&bull;</span>
+            <span class="font-bold text-slate-700">~${retLeg.timeStr}</span>
+            <span class="font-bold px-2 py-0.5 rounded-full border ${retLeg.badgeClass}">${retLeg.condition}</span>
+          </div>
+        `;
+      } else {
+        retCard.innerHTML = `<div class="text-xs text-slate-500">Assign anchorages above to calculate your Sat May 22 return leg to Hodge's Creek.</div>`;
+      }
+    }
+
+    function renderBank() {
+      const usedIds = new Set(state.slots.map(s => s.anchorageId).filter(Boolean));
+      const available = Object.values(ANCHORAGES).filter(a => !a.isBase && !usedIds.has(a.id));
+      document.getElementById('bankCountBadge').textContent = `${available.length} available`;
+
+      const bankEl = document.getElementById('anchorageBank');
+      if (available.length === 0) {
+        bankEl.innerHTML = `<div class="col-span-full text-xs text-slate-400 italic py-2">All anchorages are currently in your itinerary.</div>`;
+        return;
+      }
+
+      bankEl.innerHTML = available.map(anc => {
+        const vibeClass = VIBE_STYLES[anc.vibe] || 'bg-slate-100 text-slate-700 border-slate-200';
+        return `
+          <div draggable="true" ondragstart="handleBankDragStart(event, '${anc.id}')" ondragend="handleDragEnd(event)"
+            class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white hover:border-sky-300 transition cursor-grab active:cursor-grabbing">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-extrabold text-[#0f2942] truncate">${escapeHtml(anc.name)}</span>
+              </div>
+              <div class="flex items-center gap-1.5 mt-0.5">
+                <span class="text-[10px] font-bold px-1.5 py-0.2 rounded-full border ${vibeClass}">${anc.vibe}</span>
+                <span class="text-[11px] text-slate-500 truncate">${escapeHtml(anc.subtitle)}</span>
+              </div>
+            </div>
+            <button onclick="quickAddFromBank('${anc.id}')"
+              class="w-7 h-7 rounded-lg bg-sky-100 hover:bg-sky-600 text-sky-800 hover:text-white font-extrabold text-sm flex items-center justify-center shrink-0 transition cursor-pointer"
+              title="Add to next open night">+</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 5. SVG NAUTICAL CHART
+    // =========================================================================
+    function projectCoord(lat, lon) {
+      // Bounding box covering JVD (-64.79) to Oil Nut Bay (-64.30), Norman (18.29) to Anegada (18.76)
+      const minLon = -64.80, maxLon = -64.28;
+      const minLat = 18.28,  maxLat = 18.77;
+      const x = ((lon - minLon) / (maxLon - minLon)) * 520 + 20;
+      const y = ((maxLat - lat) / (maxLat - minLat)) * 440 + 20;
+      return { x, y };
+    }
+
+    function renderChart(legs) {
+      // 1. Subtle Lat/Lon Grid
+      const gridG = document.getElementById('chartGrid');
+      let gridHtml = '';
+      for (let x = 60; x < 560; x += 80) {
+        gridHtml += `<line x1="${x}" y1="0" x2="${x}" y2="480" stroke="#bae6fd" stroke-width="1" stroke-dasharray="3,4" />`;
+      }
+      for (let y = 60; y < 480; y += 80) {
+        gridHtml += `<line x1="0" y1="${y}" x2="560" y2="${y}" stroke="#bae6fd" stroke-width="1" stroke-dasharray="3,4" />`;
+      }
+      gridG.innerHTML = gridHtml;
+
+      // 2. Stylized BVI Islands
+      const islands = [
+        { name: 'Tortola', pts: [[18.39,-64.70],[18.42,-64.67],[18.44,-64.62],[18.44,-64.55],[18.43,-64.52],[18.41,-64.57],[18.40,-64.64],[18.38,-64.68]], labelPos: [18.415,-64.615] },
+        { name: 'Virgin Gorda', pts: [[18.43,-64.45],[18.46,-64.44],[18.49,-64.40],[18.51,-64.36],[18.50,-64.33],[18.48,-64.35],[18.47,-64.40],[18.43,-64.43]], labelPos: [18.475,-64.415] },
+        { name: 'Anegada', pts: [[18.72,-64.40],[18.75,-64.36],[18.74,-64.29],[18.71,-64.29],[18.71,-64.37]], labelPos: [18.73,-64.34] },
+        { name: 'Jost Van Dyke', pts: [[18.44,-64.77],[18.46,-64.75],[18.45,-64.72],[18.43,-64.74]], labelPos: [18.462,-64.745] },
+        { name: 'Norman', pts: [[18.31,-64.63],[18.33,-64.61],[18.31,-64.59],[18.30,-64.61]], labelPos: [18.30,-64.61] },
+        { name: 'Peter', pts: [[18.35,-64.60],[18.36,-64.56],[18.35,-64.55],[18.34,-64.58]], labelPos: [18.338,-64.57] },
+        { name: 'Cooper', pts: [[18.38,-64.52],[18.39,-64.51],[18.37,-64.50],[18.37,-64.52]], labelPos: [18.365,-64.51] },
+        { name: 'Guana', pts: [[18.47,-64.58],[18.49,-64.57],[18.48,-64.56],[18.46,-64.57]], labelPos: [18.492,-64.57] },
+        { name: 'Prickly Pear', pts: [[18.50,-64.38],[18.51,-64.37],[18.51,-64.36],[18.50,-64.37]], labelPos: [18.52,-64.37] }
+      ];
+
+      document.getElementById('chartIslands').innerHTML = islands.map(isl => {
+        const polyPts = isl.pts.map(([la, lo]) => {
+          const p = projectCoord(la, lo);
+          return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+        }).join(' ');
+        const lp = projectCoord(isl.labelPos[0], isl.labelPos[1]);
+        return `
+          <polygon points="${polyPts}" fill="#c6dfc8" stroke="#6b9e78" stroke-width="1.2" stroke-linejoin="round" />
+          <text x="${lp.x.toFixed(1)}" y="${lp.y.toFixed(1)}" text-anchor="middle" fill="#334155" font-size="8.5" font-weight="700" opacity="0.85">${isl.name}</text>
+        `;
+      }).join('');
+
+      // 3. Route Lines
+      const strokeColors = { green: '#10b981', amber: '#f59e0b', red: '#ef4444' };
+      document.getElementById('chartRoutes').innerHTML = legs.map(leg => {
+        const p1 = projectCoord(leg.fromAnc.lat, leg.fromAnc.lon);
+        const p2 = projectCoord(leg.toAnc.lat, leg.toAnc.lon);
+        const color = strokeColors[leg.colorKey];
+        const dash = leg.slotIndex === 7 ? 'stroke-dasharray="5,4"' : '';
+        return `
+          <line x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}"
+            stroke="${color}" stroke-width="2.5" ${dash} marker-end="url(#arrow-${leg.colorKey})" opacity="0.9" />
+        `;
+      }).join('');
+
+      // 4. Markers (Base + Numbered Nights)
+      let markersHtml = '';
+      const basePt = projectCoord(ANCHORAGES[BASE_ID].lat, ANCHORAGES[BASE_ID].lon);
+      markersHtml += `
+        <g class="cursor-pointer"
+          onmouseenter="showTooltip(event, '⚓ Hodge\\'s Creek Marina (Base)', 'Depart Sat May 15 • Return Sat May 22')"
+          onmouseleave="hideTooltip()">
+          <circle cx="${basePt.x.toFixed(1)}" cy="${basePt.y.toFixed(1)}" r="9" fill="#0f2942" stroke="#ffffff" stroke-width="2" />
+          <text x="${basePt.x.toFixed(1)}" y="${(basePt.y + 3.2).toFixed(1)}" text-anchor="middle" fill="#ffffff" font-size="9" font-weight="800">B</text>
+        </g>
+      `;
+
+      state.slots.forEach((slot, idx) => {
+        if (!slot.anchorageId || !ANCHORAGES[slot.anchorageId]) return;
+        const anc = ANCHORAGES[slot.anchorageId];
+        const pt = projectCoord(anc.lat, anc.lon);
+        const isFM = idx === 3;
+        const fill = isFM ? '#9333ea' : '#0284c7';
+        const safeName = anc.name.replace(/'/g, "\\'");
+        const safeSub = `${DAYS[idx].shortDate} • ${anc.vibe}`.replace(/'/g, "\\'");
+        markersHtml += `
+          <g class="cursor-pointer"
+            onmouseenter="showTooltip(event, 'Night ${idx + 1}: ${safeName}', '${safeSub}')"
+            onmouseleave="hideTooltip()">
+            <circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="8.5" fill="${fill}" stroke="#ffffff" stroke-width="2" />
+            <text x="${pt.x.toFixed(1)}" y="${(pt.y + 3).toFixed(1)}" text-anchor="middle" fill="#ffffff" font-size="9" font-weight="800">${idx + 1}</text>
+          </g>
+        `;
+      });
+      document.getElementById('chartMarkers').innerHTML = markersHtml;
+
+      // 5. Reef Hazards
+      const hazG = document.getElementById('chartHazards');
+      if (!state.showHazards) {
+        hazG.innerHTML = '';
+      } else {
+        hazG.innerHTML = REEF_HAZARDS.map(h => {
+          const pt = projectCoord(h.lat, h.lon);
+          const safeName = h.name.replace(/'/g, "\\'");
+          const safeDesc = h.desc.replace(/'/g, "\\'");
+          return `
+            <g class="cursor-pointer hazard-pulse"
+              onmouseenter="showTooltip(event, '⚠️ ${safeName}', '${safeDesc}')"
+              onmouseleave="hideTooltip()">
+              <circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="7" fill="#dc2626" stroke="#ffffff" stroke-width="1.5" />
+              <text x="${pt.x.toFixed(1)}" y="${(pt.y + 3).toFixed(1)}" text-anchor="middle" fill="#ffffff" font-size="9" font-weight="900">!</text>
+            </g>
+          `;
+        }).join('');
+      }
+
+      // 6. Dynamic Wind Compass Rose (Top-Left of Chart)
+      const windToDeg = (state.windDir + 180) % 360; // arrow points where wind is blowing TO
+      document.getElementById('chartWindRose').innerHTML = `
+        <g transform="translate(52, 52)">
+          <circle cx="0" cy="0" r="30" fill="#ffffff" fill-opacity="0.9" stroke="#cbd5e1" stroke-width="1.5" />
+          <text x="0" y="-19" text-anchor="middle" font-size="8" font-weight="800" fill="#64748b">N</text>
+          <g transform="rotate(${windToDeg})">
+            <line x1="0" y1="14" x2="0" y2="-13" stroke="#0284c7" stroke-width="2.5" stroke-linecap="round" />
+            <polygon points="0,-16 -4,-9 4,-9" fill="#0284c7" />
+          </g>
+          <text x="0" y="42" text-anchor="middle" font-size="8.5" font-weight="800" fill="#0f2942">
+            ${state.windDir}° ${bearingToCompass(state.windDir)} ${state.windSpeed}kt
+          </text>
+        </g>
+      `;
+    }
+
+    function showTooltip(e, title, body) {
+      const tip = document.getElementById('chartTooltip');
+      const wrap = document.getElementById('chartWrapper').getBoundingClientRect();
+      document.getElementById('tooltipTitle').textContent = title;
+      document.getElementById('tooltipBody').textContent = body;
+      tip.classList.remove('hidden');
+
+      let left = e.clientX - wrap.left + 12;
+      let top = e.clientY - wrap.top - 12;
+      if (left + 220 > wrap.width) left = e.clientX - wrap.left - 225;
+      if (top < 8) top = 8;
+      tip.style.left = `${Math.max(8, left)}px`;
+      tip.style.top = `${top}px`;
+    }
+
+    function hideTooltip() {
+      document.getElementById('chartTooltip').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 6. INTERACTIONS: PRESETS, DRAG & DROP, STOPS, CUSTOM ANCHORAGES
+    // =========================================================================
+    function applyPreset(key) {
+      const preset = PRESETS[key];
+      if (!preset) return;
+      state.activePreset = key;
+      state.openStopPickerIdx = null;
+      state.slots = preset.map(item => ({
+        anchorageId: item.anchorageId,
+        dayStops: [...item.dayStops]
+      }));
+      renderAll();
+    }
+
+    function moveSlot(idx, dir) {
+      const target = idx + dir;
+      if (target < 0 || target >= state.slots.length) return;
+      const tmp = state.slots[idx];
+      state.slots[idx] = state.slots[target];
+      state.slots[target] = tmp;
+      state.activePreset = null;
+      renderAll();
+    }
+
+    function clearSlot(idx) {
+      state.slots[idx] = { anchorageId: null, dayStops: [] };
+      state.activePreset = null;
+      if (state.openStopPickerIdx === idx) state.openStopPickerIdx = null;
+      renderAll();
+    }
+
+    function clearAllNights() {
+      state.slots = DAYS.map(() => ({ anchorageId: null, dayStops: [] }));
+      state.activePreset = null;
+      state.openStopPickerIdx = null;
+      renderAll();
+      showToast('Cleared all nights.');
+    }
+
+    function quickAddFromBank(ancId) {
+      const openIdx = state.slots.findIndex(s => !s.anchorageId);
+      if (openIdx === -1) {
+        showToast('All 7 nights are full — clear a night or drag to replace.');
+        return;
+      }
+      state.slots[openIdx] = { anchorageId: ancId, dayStops: [] };
+      state.activePreset = null;
+      renderAll();
+    }
+
+    function handleSlotDragStart(e, idx) {
+      dragPayload = { type: 'slot', idx };
+      e.currentTarget.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+    }
+
+    function handleBankDragStart(e, ancId) {
+      dragPayload = { type: 'bank', ancId };
+      e.currentTarget.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'copy';
+    }
+
+    function handleDragOver(e) {
+      e.preventDefault();
+      e.currentTarget.classList.add('drag-over');
+    }
+
+    function handleDragLeave(e) {
+      e.currentTarget.classList.remove('drag-over');
+    }
+
+    function handleDragEnd(e) {
+      e.currentTarget.classList.remove('dragging');
+      document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+      dragPayload = null;
+    }
+
+    function handleSlotDrop(e, targetIdx) {
+      e.preventDefault();
+      e.currentTarget.classList.remove('drag-over');
+      if (!dragPayload) return;
+
+      if (dragPayload.type === 'slot' && dragPayload.idx !== targetIdx) {
+        const tmp = state.slots[targetIdx];
+        state.slots[targetIdx] = state.slots[dragPayload.idx];
+        state.slots[dragPayload.idx] = tmp;
+        state.activePreset = null;
+        renderAll();
+      } else if (dragPayload.type === 'bank') {
+        state.slots[targetIdx] = { anchorageId: dragPayload.ancId, dayStops: [] };
+        state.activePreset = null;
+        renderAll();
+      }
+      dragPayload = null;
+    }
+
+    function toggleStopPicker(idx) {
+      state.openStopPickerIdx = state.openStopPickerIdx === idx ? null : idx;
+      renderTimeline(computeAllLegs());
+      if (state.openStopPickerIdx === idx) {
+        const inp = document.getElementById(`customStopInput-${idx}`);
+        if (inp) inp.focus();
+      }
+    }
+
+    function toggleDayStop(idx, stopId) {
+      const stops = state.slots[idx].dayStops;
+      const pos = stops.indexOf(stopId);
+      if (pos === -1) stops.push(stopId);
+      else stops.splice(pos, 1);
+      renderAll();
+    }
+
+    function addCustomDayStop(e, idx) {
+      e.preventDefault();
+      const input = document.getElementById(`customStopInput-${idx}`);
+      const val = (input ? input.value : '').trim();
+      if (!val) return;
+      if (!state.slots[idx].dayStops.includes(val)) {
+        state.slots[idx].dayStops.push(val);
+      }
+      renderAll();
+      const nextInp = document.getElementById(`customStopInput-${idx}`);
+      if (nextInp) nextInp.focus();
+    }
+
+    function toggleCustomAnchorageForm() {
+      const form = document.getElementById('customAnchorageForm');
+      form.classList.toggle('hidden');
+      if (!form.classList.contains('hidden')) {
+        document.getElementById('customAncName').focus();
+      }
+    }
+
+    function addCustomAnchorage() {
+      const nameInput = document.getElementById('customAncName');
+      const regionKey = document.getElementById('customAncRegion').value;
+      const vibe = document.getElementById('customAncVibe').value;
+      const name = nameInput.value.trim();
+      if (!name) {
+        showToast('Please enter an anchorage name.');
+        return;
+      }
+      const reg = REGION_COORDS[regionKey] || REGION_COORDS.east;
+      const id = 'custom_' + Date.now().toString(36);
+      const jitterLat = (Math.random() - 0.5) * 0.014;
+      const jitterLon = (Math.random() - 0.5) * 0.014;
+
+      const newAnc = {
+        id,
+        name,
+        shortName: name.length > 16 ? name.slice(0, 15) + '…' : name,
+        subtitle: `Custom • ${reg.label}`,
+        lat: reg.lat + jitterLat,
+        lon: reg.lon + jitterLon,
+        vibe
+      };
+
+      ANCHORAGES[id] = newAnc;
+      state.customAnchorages[id] = newAnc;
+      nameInput.value = '';
+      document.getElementById('customAnchorageForm').classList.add('hidden');
+      renderAll();
+      showToast(`Added "${name}" to Available Anchorages.`);
+    }
+
+    // =========================================================================
+    // 7. SHARE / EXPORT MODAL & PERSISTENCE
+    // =========================================================================
+    function encodePlanState() {
+      const payload = {
+        wD: state.windDir,
+        wS: state.windSpeed,
+        bS: state.boatSpeed,
+        cA: state.customAnchorages,
+        sl: state.slots.map(s => [s.anchorageId, s.dayStops])
+      };
+      return btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+    }
+
+    function applyEncodedPlan(code) {
+      const payload = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
+      if (!payload || !Array.isArray(payload.sl) || payload.sl.length !== 7) {
+        throw new Error('Invalid plan format');
+      }
+      if (payload.cA && typeof payload.cA === 'object') {
+        state.customAnchorages = payload.cA;
+        Object.entries(payload.cA).forEach(([id, anc]) => { ANCHORAGES[id] = anc; });
+      }
+      if (typeof payload.wD === 'number') state.windDir = payload.wD;
+      if (typeof payload.wS === 'number') state.windSpeed = payload.wS;
+      if (typeof payload.bS === 'number') state.boatSpeed = payload.bS;
+
+      document.getElementById('windDirSlider').value = state.windDir;
+      document.getElementById('windSpeedSlider').value = state.windSpeed;
+      document.getElementById('boatSpeedSlider').value = state.boatSpeed;
+
+      state.slots = payload.sl.map(([anchorageId, dayStops]) => ({
+        anchorageId: anchorageId && ANCHORAGES[anchorageId] ? anchorageId : null,
+        dayStops: Array.isArray(dayStops) ? dayStops : []
+      }));
+      state.activePreset = null;
+      state.openStopPickerIdx = null;
+      renderAll();
+    }
+
+    function saveToStorage() {
+      try { localStorage.setItem(STORAGE_KEY, encodePlanState()); } catch (e) {}
+    }
+
+    function buildFormattedTextItinerary() {
+      const legs = computeAllLegs();
+      const totalNM = legs.reduce((s, l) => s + l.nm, 0).toFixed(1);
+      const totalHrs = legs.reduce((s, l) => s + l.hoursFloat, 0);
+      const hrs = Math.floor(totalHrs);
+      const mins = Math.round((totalHrs - hrs) * 60);
+
+      const lines = [
+        `BVI SAILING ITINERARY (May 15–22, 2027 • Sat–Sat)`,
+        `Base: Hodge's Creek Marina | Wind: ${state.windDir}° ${bearingToCompass(state.windDir)} @ ${state.windSpeed} kts | Boat: ${state.boatSpeed.toFixed(1)} kts`,
+        `Total: ${totalNM} nm (~${hrs}h ${mins}m sailing)`,
+        `--------------------------------------------------`
+      ];
+
+      DAYS.forEach((day, idx) => {
+        const slot = state.slots[idx];
+        const anc = slot.anchorageId ? ANCHORAGES[slot.anchorageId] : null;
+        const leg = legs.find(l => l.slotIndex === idx);
+        const legInfo = leg ? ` [${leg.nm.toFixed(1)} nm, ~${leg.timeStr}, ${leg.shortCond}]` : '';
+        const fmTag = day.special ? ' (FULL MOON PARTY)' : '';
+
+        lines.push(`${day.dateLabel} (Night ${day.nightNum})${fmTag}: ${anc ? anc.name : 'Unassigned'}${legInfo}`);
+        if (anc && slot.dayStops.length > 0) {
+          const stopNames = slot.dayStops.map(id => {
+            const st = DAY_STOPS.find(d => d.id === id);
+            return st ? st.label : id;
+          });
+          lines.push(`   Day Stops: ${stopNames.join(', ')}`);
+        }
+      });
+
+      const retLeg = legs.find(l => l.slotIndex === 7);
+      if (retLeg) {
+        lines.push(`Sat May 22 (Return): Hodge's Creek Marina [${retLeg.nm.toFixed(1)} nm, ~${retLeg.timeStr}, ${retLeg.shortCond}]`);
+      }
+      return lines.join('\n');
+    }
+
+    function openShareModal() {
+      document.getElementById('shareTextPreview').value = buildFormattedTextItinerary();
+      document.getElementById('sharePlanCode').value = encodePlanState();
+      document.getElementById('importCodeInput').value = '';
+      document.getElementById('shareModal').classList.remove('hidden');
+    }
+
+    function closeShareModal() {
+      document.getElementById('shareModal').classList.add('hidden');
+    }
+
+    function handleModalBackdrop(e) {
+      if (e.target.id === 'shareModal') closeShareModal();
+    }
+
+    function copyToClipboard(text, msg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(msg);
+      } catch (e) {
+        showToast('Could not copy automatically — please copy manually.');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function copyShareLink() {
+      const code = encodePlanState();
+      const url = `${window.location.href.split('#')[0]}#plan=${code}`;
+      try { window.history.replaceState(null, '', `#plan=${code}`); } catch (e) {}
+      copyToClipboard(url, 'Shareable link copied to clipboard!');
+    }
+
+    function copyTextItinerary() {
+      copyToClipboard(buildFormattedTextItinerary(), 'Formatted itinerary copied!');
+    }
+
+    function copyPlanCode() {
+      copyToClipboard(encodePlanState(), 'Plan code copied to clipboard!');
+    }
+
+    function importPlanCode() {
+      const raw = document.getElementById('importCodeInput').value.trim();
+      if (!raw) {
+        showToast('Paste a plan code first.');
+        return;
+      }
+      try {
+        const clean = raw.includes('#plan=') ? raw.split('#plan=')[1] : raw;
+        applyEncodedPlan(clean);
+        closeShareModal();
+        showToast('Itinerary imported!');
+      } catch (e) {
+        showToast('Invalid plan code — please check and try again.');
+      }
+    }
+
+    // =========================================================================
+    // 8. UTILITIES & INITIALIZATION
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
+    }
+
+    // Wire up sliders & toggles
+    document.getElementById('windDirSlider').addEventListener('input', e => {
+      state.windDir = Number(e.target.value);
+      renderAll();
+    });
+    document.getElementById('windSpeedSlider').addEventListener('input', e => {
+      state.windSpeed = Number(e.target.value);
+      renderAll();
+    });
+    document.getElementById('boatSpeedSlider').addEventListener('input', e => {
+      state.boatSpeed = Number(e.target.value);
+      renderAll();
+    });
+    document.getElementById('hazardToggle').addEventListener('change', e => {
+      state.showHazards = e.target.checked;
+      renderAll();
+    });
+
+    // Boot: URL #plan= -> localStorage -> Preset 1
+    (function init() {
+      const hash = window.location.hash || '';
+      if (hash.startsWith('#plan=')) {
+        try {
+          applyEncodedPlan(hash.slice(6));
+          showToast('Loaded shared itinerary!');
+          return;
+        } catch (e) {}
+      }
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          applyEncodedPlan(saved);
+          return;
+        }
+      } catch (e) {}
+      applyPreset('splitParty');
+    })();
+  </script>
+</body>
+</html>
